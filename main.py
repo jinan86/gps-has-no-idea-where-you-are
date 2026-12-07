@@ -1,43 +1,61 @@
-#!/usr/bin/env python3
-"""Write one GPS joke line to /output/entry.txt.
+"""Write the GPS entry line to /output/entry.txt.
 
-Stdlib only. No network, no files read from outside this repository.
-The joke is a single line of dialogue spoken by a GPS unit to a driver
-who is completely lost. The program validates the line (1-200 UTF-8
-characters, exactly one line) and fails loudly if it is out of range.
+Reads nothing from disk, makes no network calls, and always produces
+the exact same bytes.
 """
 
 import os
-import sys
 
-JOKE = (
+ENTRY_TEXT = (
     "In 200 metres, turn left at the petrol station that closed in 2019, "
     "then carry straight on for what I believe is a road."
 )
 
-OUTPUT_PATH = "/output/entry.txt"
+OUTPUT_DIR = "/output"
+OUTPUT_PATH = os.path.join(OUTPUT_DIR, "entry.txt")
 
 
-def main() -> int:
-    text = JOKE
-    if not text or text.strip() != text:
-        print("error: joke must be non-empty with no leading/trailing whitespace",
-              file=sys.stderr)
-        return 1
+def validate(text):
+    """Check the entry text meets the competition gate."""
+    if not isinstance(text, str):
+        raise ValueError("entry text must be a string")
+    if not text.strip():
+        raise ValueError("entry text must not be empty or only whitespace")
+    if text != text.strip():
+        raise ValueError("entry text must not have leading or trailing whitespace")
+    if not 1 <= len(text) <= 200:
+        raise ValueError(
+            "entry text must be 1-200 characters, got %d" % len(text)
+        )
+    encoded = text.encode("utf-8")
+    if not 1 <= len(encoded) <= 200:
+        raise ValueError(
+            "entry text must be 1-200 bytes when encoded as UTF-8, "
+            "got %d bytes" % len(encoded)
+        )
     if "\n" in text or "\r" in text:
-        print("error: joke must be exactly one line", file=sys.stderr)
-        return 1
-    n_chars = len(text)
-    if not 1 <= n_chars <= 200:
-        print(f"error: joke is {n_chars} characters, must be 1-200",
-              file=sys.stderr)
-        return 1
-    os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-    with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
-    print(f"wrote {n_chars} characters to {OUTPUT_PATH}")
-    return 0
+        raise ValueError("entry text must be a single line (no newline characters)")
+    return encoded
+
+
+def verify(path, expected):
+    """Re-read the written file and confirm it matches byte for byte."""
+    with open(path, "rb") as handle:
+        actual = handle.read()
+    if actual != expected:
+        raise RuntimeError(
+            "verification failed: %s does not match expected bytes" % path
+        )
+
+
+def main():
+    data = validate(ENTRY_TEXT)
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    with open(OUTPUT_PATH, "wb") as handle:
+        handle.write(data)
+    verify(OUTPUT_PATH, data)
+    print("Wrote %d bytes to %s" % (len(data), OUTPUT_PATH))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
